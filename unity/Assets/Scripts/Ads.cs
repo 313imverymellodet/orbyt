@@ -37,6 +37,9 @@ public static class Ads
     // Text in Apple's "Allow tracking?" prompt (Info.plist NSUserTrackingUsageDescription).
     public const string TrackingReason = "This lets us show you ads that are more relevant to you. You can say no and still play with every feature.";
 
+    // The privacy policy, linked from inside every game (Apple guideline 5.1.1).
+    public const string PrivacyPolicyUrl = "https://play.mellovibes.io/privacy";
+
     const string TestPublisher = "3940256099942544";
     public static bool AndroidUsesTestIds => AndroidAppId.Contains(TestPublisher) || AndroidRewardedId.Contains(TestPublisher);
     public static bool IosUsesTestIds => IosAppId.Contains(TestPublisher) || IosRewardedId.Contains(TestPublisher);
@@ -60,7 +63,9 @@ public static class Ads
 
 #if MV_NATIVE_ADS
     static bool started, adsStarted;
-    static bool buying, restoring;   // the player tapped NO ADS / RESTORE: tell them how it went
+    static bool buying, restoring, restoreBusy, confirming;   // the player tapped NO ADS / RESTORE: ignore more taps, tell them how it went
+    static float buyTapAt, restoreTapAt;   // a store that never answers only blocks the button for a minute
+    const float StoreAnswerSecs = 60;
     static RewardedAd rewarded;
     static bool loading;
     static int retry;
@@ -140,13 +145,13 @@ public static class Ads
     public static void BuyRemoveAds()
     {
 #if MV_NATIVE_ADS
-        if (AdFree) return;
+        if (AdFree || buying && Time.unscaledTime - buyTapAt < StoreAnswerSecs) return;   // a second tap while Apple's sheet is on its way would report a false failure
 #if MV_RC
         if (rc != null) { BuyWithRevenueCat(); return; }
 #endif
         var p = store?.GetProductById(RemoveAdsProduct);
         if (p == null) { StoreNotReady(); return; }
-        buying = true;
+        buying = true; buyTapAt = Time.unscaledTime;
         store.PurchaseProduct(p);
 #endif
     }
@@ -156,18 +161,26 @@ public static class Ads
     public static void RestorePurchases()
     {
 #if MV_NATIVE_ADS
+        if (restoreBusy && Time.unscaledTime - restoreTapAt < StoreAnswerSecs) return;
 #if MV_RC
         if (rc != null) { RestoreWithRevenueCat(); return; }
 #endif
         if (store == null) { StoreNotReady(); return; }
+        restoreBusy = true; restoreTapAt = Time.unscaledTime;
         store.RestoreTransactions((ok, error) =>
         {
             if (ok) restoring = true;
-            else Mobile.Alert("Restore failed", string.IsNullOrEmpty(error) ? "The App Store didn't answer. Try again in a moment." : error);
+            else
+            {
+                restoreBusy = false;
+                Mobile.Alert("Restore failed", string.IsNullOrEmpty(error) ? "The App Store didn't answer. Try again in a moment." : error);
+            }
             store.FetchPurchases();
         });
 #endif
     }
+
+    public static void OpenPrivacyPolicy() => Application.OpenURL(PrivacyPolicyUrl);
 
     // Google's form for changing consent; required to be reachable when PrivacyOptionsRequired.
     public static void ShowPrivacyOptions()
@@ -244,25 +257,57 @@ public static class Ads
                 store.FetchPurchases();   // restores the pass after a reinstall or on a new phone
                 Changed?.Invoke();
             };
-            store.OnProductsFetchFailed += f => Debug.LogWarning("IAP products unavailable: " + f.FailureReason);
+            store.OnProductsFetchFailed += f =>
+            {
+                Debug.LogWarning("IAP products unavailable: " + f.FailureReason);
+                RetryProducts();   // NO ADS stays hidden until the product arrives: a launch without network keeps asking
+            };
             store.OnPurchasesFetched += orders =>
             {
                 if (orders.ConfirmedOrders.Any(Owns)) Grant();
                 foreach (var o in orders.PendingOrders) store.ConfirmPurchase(o);
-                if (restoring) { restoring = false; RestoreResult(); }
+                if (restoring) { restoring = restoreBusy = false; RestoreResult(); }
+                if (confirming)
+                {
+                    confirming = false;
+                    if (AdFree) Mobile.Alert("Ads removed", "Thank you! Every bonus is now yours without a video.");
+                    else Mobile.Alert("Purchase failed", "The App Store didn't confirm it. Try RESTORE in a moment.");
+                }
+            };
+            store.OnPurchasesFetchFailed += f =>
+            {
+                Debug.LogWarning("Purchases unavailable: " + f.FailureReason + " " + f.Message);
+                if (confirming) Mobile.Alert("Purchase failed", "The App Store didn't confirm it. Try RESTORE in a moment.");
+                else if (restoring) Mobile.Alert("Restore failed", "The App Store didn't answer. Try again in a moment.");
+                confirming = restoring = restoreBusy = false;
+            };
+            store.OnPurchaseDeferred += order =>
+            {
+                buying = false;
+                AwaitingApproval();
             };
             store.OnPurchasePending += order => { if (Owns(order)) Grant(); store.ConfirmPurchase(order); };
             store.OnPurchaseFailed += f =>
             {
                 Debug.LogWarning("Purchase failed: " + f.FailureReason + " " + f.Details);
                 buying = false;
+                if (f.FailureReason == PurchaseFailureReason.DuplicateTransaction) { confirming = true; store.FetchPurchases(); return; }   // already paid: the fetch grants it
                 if (f.FailureReason != PurchaseFailureReason.UserCancelled)
                     Mobile.Alert("Purchase failed", string.IsNullOrEmpty(f.Details) ? f.FailureReason.ToString() : f.Details);
             };
             await store.Connect();
-            store.FetchProducts(new List<ProductDefinition> { new ProductDefinition(RemoveAdsProduct, ProductType.NonConsumable) });
+            FetchStoreProducts();
         }
         catch (Exception e) { Debug.LogWarning("IAP unavailable: " + e.Message); }
+    }
+
+    static void FetchStoreProducts() =>
+        store.FetchProducts(new List<ProductDefinition> { new ProductDefinition(RemoveAdsProduct, ProductType.NonConsumable) });
+
+    static async void RetryProducts()
+    {
+        await System.Threading.Tasks.Task.Delay(30000);
+        if (!AdFree && !CanBuyRemoveAds) FetchStoreProducts();
     }
 
     static bool Owns(Order o) => o.CartOrdered.Items().Any(i => i.Product.definition.id == RemoveAdsProduct);
@@ -276,6 +321,9 @@ public static class Ads
         rewarded?.Destroy(); rewarded = null; Available = false;
         Changed?.Invoke();
     }
+
+    static void AwaitingApproval() =>
+        Mobile.Alert("Waiting for approval", "Remove Ads will unlock as soon as this purchase is approved.");
 
     static void StoreNotReady() =>
         Mobile.Alert("Store not ready", "The App Store isn't connected yet. Check your internet connection and try again in a moment.");
@@ -304,17 +352,24 @@ public static class Ads
         System.Collections.IEnumerator Start()
         {
             yield return null;
-            rc.Configure(Purchases.PurchasesConfiguration.Builder.Init(RevenueCatKey).Build());
+            // Default picks StoreKit 2 where it exists, confirmed through the In-App Purchase key in RevenueCat. The
+            // Builder alone would leave this on the enum's first value, StoreKit 1.
+            rc.Configure(Purchases.PurchasesConfiguration.Builder.Init(RevenueCatKey).SetStoreKitVersion(Purchases.StoreKitVersion.Default).Build());
             rcReady = true;
-            rc.GetProducts(new[] { RemoveAdsProduct }, (products, error) =>
-            {
-                if (error != null) { Debug.LogWarning("RevenueCat products unavailable: " + error.Message); return; }
-                var p = products?.FirstOrDefault(x => x.Identifier == RemoveAdsProduct);
-                CanBuyRemoveAds = p != null;
-                RemoveAdsPrice = p?.PriceString ?? "";
-                Changed?.Invoke();
-            }, "inapp");
             rc.GetCustomerInfo((info, error) => { if (error == null) ApplyCustomerInfo(info); });   // restores after a reinstall
+            // NO ADS stays hidden until the product arrives, so a launch without network keeps asking: 5s, 10s ... 2 min
+            for (float wait = 5; !CanBuyRemoveAds && !AdFree; wait = Mathf.Min(wait * 2, 120))
+            {
+                rc.GetProducts(new[] { RemoveAdsProduct }, (products, error) =>
+                {
+                    if (error != null) { Debug.LogWarning("RevenueCat products unavailable: " + error.Message); return; }
+                    var p = products?.FirstOrDefault(x => x.Identifier == RemoveAdsProduct);
+                    CanBuyRemoveAds = p != null;
+                    RemoveAdsPrice = p?.PriceString ?? "";
+                    Changed?.Invoke();
+                }, "inapp");
+                yield return new WaitForSecondsRealtime(wait);
+            }
             Destroy(this);
         }
     }
@@ -332,11 +387,17 @@ public static class Ads
     static void BuyWithRevenueCat()
     {
         if (!rcReady) { StoreNotReady(); return; }
+        buying = true; buyTapAt = Time.unscaledTime;
         rc.PurchaseProduct(RemoveAdsProduct, result =>
         {
-            if (result.Error != null) { if (!result.UserCancelled) StoreError("Purchase failed", result.Error); return; }
+            if (result.Error != null)
+            {
+                buying = false;
+                if (result.Error.ReadableErrorCode == "PAYMENT_PENDING_ERROR") AwaitingApproval();   // Ask to Buy: it unlocks when approved
+                else if (!result.UserCancelled) StoreError("Purchase failed", result.Error);
+                return;
+            }
             // the store took the payment: the pass is the player's even if the entitlement isn't set up in RevenueCat
-            buying = true;
             Grant();
         }, "inapp");
     }
@@ -344,8 +405,10 @@ public static class Ads
     static void RestoreWithRevenueCat()
     {
         if (!rcReady) { StoreNotReady(); return; }
+        restoreBusy = true; restoreTapAt = Time.unscaledTime;
         rc.RestorePurchases((info, error) =>
         {
+            restoreBusy = false;
             if (error != null) { StoreError("Restore failed", error); return; }
             ApplyCustomerInfo(info);
             RestoreResult();

@@ -114,7 +114,7 @@ public class Game : MonoBehaviour
 
     // pause (phone calls, home button, back button) + Play build extras
     RectTransform pauseUI; Text hapticLabel;
-    Button continueBtn, removeAdsBtn, restoreBtn, privacyBtn; Text continueLabel, removeAdsLabel;
+    Button continueBtn, removeAdsBtn, restoreBtn, policyBtn, privacyBtn; Text continueLabel, removeAdsLabel;
     bool continued;   // one rewarded continue per run (Play build)
     bool paused; float resumeIn; int lastCount;
     int streakGain;
@@ -363,7 +363,8 @@ public class Game : MonoBehaviour
             Btn(menuUI, "DAILY", 36, BOT, new Vector2(0, 385), new Vector2(600, 120), new Color(1, 1, 1, 0.14f), white, () => StartRun(Mode.Daily), out dailyLabel, 0.7f);
             removeAdsBtn = Btn(menuUI, "", 24, BOT, new Vector2(0, 85), new Vector2(280, 64), new Color(1, 1, 1, 0.1f), Gfx.Hex("#FFD447"), Ads.BuyRemoveAds, out removeAdsLabel, 0.8f);
             restoreBtn = Btn(menuUI, "RESTORE", 24, BOT, new Vector2(0, 85), new Vector2(220, 64), new Color(1, 1, 1, 0.1f), dim, Ads.RestorePurchases, out _, 0.8f);
-            privacyBtn = Btn(menuUI, "PRIVACY", 24, BOT, new Vector2(0, 85), new Vector2(220, 64), new Color(1, 1, 1, 0.1f), dim, Ads.ShowPrivacyOptions, out _, 0.8f);
+            policyBtn = Btn(menuUI, "PRIVACY POLICY", 24, BOT, new Vector2(0, 85), new Vector2(260, 64), new Color(1, 1, 1, 0.1f), dim, Ads.OpenPrivacyPolicy, out _, 0.8f);
+            privacyBtn = Btn(menuUI, "AD CHOICES", 24, BOT, new Vector2(0, 85), new Vector2(220, 64), new Color(1, 1, 1, 0.1f), dim, Ads.ShowPrivacyOptions, out _, 0.8f);
         }
         else
         {
@@ -591,8 +592,8 @@ public class Game : MonoBehaviour
             removeAdsLabel.text = "NO ADS  ·  " + Ads.RemoveAdsPrice;
             restoreBtn.gameObject.SetActive(Ads.ShowRestoreButton);
             privacyBtn.gameObject.SetActive(Ads.PrivacyOptionsRequired);
-            // spread whichever of NO ADS / RESTORE / PRIVACY are showing across the bottom row
-            var row = new[] { removeAdsBtn, restoreBtn, privacyBtn }.Where(b => b.gameObject.activeSelf).ToArray();
+            // spread whichever of NO ADS / RESTORE / PRIVACY POLICY / AD CHOICES are showing across the bottom row
+            var row = new[] { removeAdsBtn, restoreBtn, policyBtn, privacyBtn }.Where(b => b.gameObject.activeSelf).ToArray();
             float total = row.Sum(b => ((RectTransform)b.transform).sizeDelta.x) + 20 * (row.Length - 1), x = -total / 2;
             foreach (var b in row)
             {
