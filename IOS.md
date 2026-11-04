@@ -6,7 +6,7 @@ The iOS app is the same offline game as the Android one: AdMob rewarded CONTINUE
 |---|---|
 | App name | ORBYT |
 | Bundle ID | `com.mellovibes.orbyt` (permanent once uploaded) |
-| Minimum iOS | 15.0, iPhone and iPad (portrait, full screen) |
+| Minimum iOS | 15.0, iPhone only (portrait, full screen; iPads run it in iPhone mode) |
 | In-app purchase | `remove_ads`, non-consumable, $2.99 |
 
 ## 1. One-time Apple setup
@@ -55,10 +55,10 @@ Haptics and Share work; nothing sits under the notch or the home bar; "Allow tra
 | Section | Answer |
 |---|---|
 | Privacy Policy URL | `https://play.mellovibes.io/privacy` |
-| App Privacy → Data collection | **Yes**. Collected by the AdMob SDK: **Identifiers → Device ID**, **Location → Coarse location**, **Usage data → Advertising data, Product interaction**, **Diagnostics → Crash data, Performance data**. Purposes: Third-party advertising, Analytics. **Linked to the user: No. Used for tracking: Yes** (Device ID, Advertising data) |
+| App Privacy → Data collection | **Yes**, from the privacy manifests of the AdMob SDK and Google's consent form. Linked to the user, for third-party advertising, developer's advertising and analytics: **Identifiers → Device ID** (also used for tracking), **Location → Coarse location**, **Usage data → Advertising data, Product interaction**. Not linked: **Diagnostics → Crash data** (analytics), **Performance data, Other diagnostic data** (advertising and analytics). Google's consent form also uses Coarse location, Product interaction and Performance data for **App functionality**, so tick that purpose on those three |
 | Age rating | 9+ is typical (cartoon/fantasy, no violence); declare in-app purchases |
 | Category | Games → Arcade |
-| Screenshots | 6.9" iPhone (1320×2868) and 13" iPad (2064×2752) are required; capture from TestFlight on device or the simulator |
+| Screenshots | 6.9" iPhone (1320×2868) and the medium iPhone slot (1206×2622), framed with `tools/store_shots.swift` as in `orbitdepot`. No iPad screenshots: 1.0 is iPhone only |
 | Export compliance | Answered in the build (`ITSAppUsesNonExemptEncryption = NO`) |
 
 Then **Add for Review** with the build, the `remove_ads` in-app purchase attached to the version, and submit. After approval, link the app in AdMob (**Apps → app → Add store**) so full ad serving starts.

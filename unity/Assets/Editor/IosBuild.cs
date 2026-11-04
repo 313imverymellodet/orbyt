@@ -38,7 +38,13 @@ public static class IosBuild
         PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.iOS, BundleId);
         PlayerSettings.iOS.buildNumber = Math.Max(1, ArgInt("-buildNumber", 1)).ToString();
         PlayerSettings.iOS.targetOSVersionString = "15.0";
-        PlayerSettings.iOS.targetDevice = iOSTargetDevice.iPhoneAndiPad;
+        // -simulator: an iOS Simulator build in ios/<name>-sim (for testing and App Store screenshots), never uploaded
+        bool sim = HasArg("-simulator");
+        PlayerSettings.iOS.sdkVersion = sim ? iOSSdkVersion.SimulatorSDK : iOSSdkVersion.DeviceSDK;
+        if (sim) PlayerSettings.iOS.simulatorSdkArchitecture = AppleMobileArchitectureSimulator.ARM64;   // Apple silicon Macs
+        // iPhone only for 1.0 (no iPad screenshots yet); iPads run it in iPhone mode. iPad support can be added in an update,
+        // but once an app ships for iPad it can't be removed again.
+        PlayerSettings.iOS.targetDevice = iOSTargetDevice.iPhoneOnly;
         PlayerSettings.iOS.requiresFullScreen = true;   // portrait-only on iPad too
         PlayerSettings.iOS.appInBackgroundBehavior = iOSAppInBackgroundBehavior.Suspend;
         PlayerSettings.SetScriptingBackend(NamedBuildTarget.iOS, ScriptingImplementation.IL2CPP);
@@ -77,7 +83,7 @@ public static class IosBuild
         SetAdMobIos();
         EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.iOS, BuildTarget.iOS);
 
-        var outPath = Path.GetFullPath(Path.Combine(Application.dataPath, "../../ios", FileName));
+        var outPath = Path.GetFullPath(Path.Combine(Application.dataPath, "../../ios", FileName + (sim ? "-sim" : "")));
         Directory.CreateDirectory(Path.GetDirectoryName(outPath));
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
         {
@@ -122,6 +128,28 @@ public static class IosBuild
         plist.root.SetBoolean("ITSAppUsesNonExemptEncryption", false);   // only standard HTTPS: skips the export-compliance question
         plist.root.SetBoolean("CADisableMinimumFrameDurationOnPhone", true);   // lets ProMotion iPhones run at 120 Hz
         plist.WriteToFile(plistPath);
+
+        // Unity's default launch screen is blank: use the title screen's background, and tools/launch_screen.swift's
+        // images once this game has them
+        var launch = Path.Combine(Application.dataPath, "Editor/LaunchScreen");
+        if (File.Exists(Path.Combine(launch, "launch-iphone.png")))
+        {
+            File.Copy(Path.Combine(launch, "launch-iphone.png"), Path.Combine(path, "LaunchScreen-iPhonePortrait.png"), true);
+            File.Copy(Path.Combine(launch, "launch-ipad.png"), Path.Combine(path, "LaunchScreen-iPad.png"), true);
+        }
+        else
+        {
+            // Unity's placeholder is an opaque charcoal pixel stretched over the background
+            var pixel = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            pixel.SetPixel(0, 0, new Color32(11, 6, 32, 255));
+            pixel.Apply();
+            File.WriteAllBytes(Path.Combine(path, "LaunchScreen-iPhonePortrait.png"), pixel.EncodeToPNG());
+        }
+        foreach (var board in new[] { "LaunchScreen-iPhone.storyboard", "LaunchScreen-iPad.storyboard" })
+        {
+            var f = Path.Combine(path, board);
+            if (File.Exists(f)) File.WriteAllText(f, File.ReadAllText(f).Replace("red=\"1\" green=\"1\" blue=\"1\"", "red=\"0.043\" green=\"0.024\" blue=\"0.125\""));
+        }
 
         var projPath = PBXProject.GetPBXProjectPath(path);
         var proj = new PBXProject();

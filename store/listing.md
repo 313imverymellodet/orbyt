@@ -24,7 +24,7 @@ KEEP COMING BACK
 
 MADE FOR PHONES
 • Plays offline, no account needed
-• No ads, no in-app purchases, no data collected
+• Optional video ads, and one purchase to remove them
 • Pause any time; the game pauses itself if a call comes in
 • Haptics and sound can be turned off in the menu
 
