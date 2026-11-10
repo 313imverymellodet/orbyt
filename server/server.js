@@ -16,6 +16,7 @@ import { initObby, obbyHttp, obbyRemove, handleObby, obbyStats } from "./obby.js
 import { handleKart, kartStats } from "./kart.js";
 import { initSnack, snackHttp, snackRemove } from "./snack.js";
 import { initAnalytics, analyticsHttp } from "./analytics.js";
+import { initJumpshop, jumpshopHttp, jumpshopRemove } from "./jumpshop.js";
 import { initBase, baseHttp, baseStats } from "./base.js";
 
 const PORT = process.env.PORT || 3000;
@@ -45,6 +46,7 @@ await initBrawl(db);
 await initObby(db);
 await initSnack(db);
 await initAnalytics(db);
+await initJumpshop(db);
 await initBase(db);
 
 // ---------------------------------------------------------------- helpers
@@ -103,6 +105,7 @@ const server = http.createServer(async (req, res) => {
     if (await brawlHttp(req, res, url, { send })) return;
     if (await obbyHttp(req, res, url, { send, cleanName, ipOf, broadcast })) return;
     if (await snackHttp(req, res, url, { send, readJson, cleanName, ipOf, broadcast })) return;
+    if (await jumpshopHttp(req, res, url, { send, readJson, cleanName, ipOf, broadcast })) return;
     if (await analyticsHttp(req, res, url, { send, ipOf })) return;
     if (await baseHttp(req, res, url, { send, ipOf })) return;
 
@@ -174,7 +177,7 @@ const server = http.createServer(async (req, res) => {
       const names = Array.isArray(b.names) ? b.names.map((n) => String(n).toUpperCase()) : [];
       const prefix = b.playerPrefix ? String(b.playerPrefix) + "%" : null;
       const r = await db.query("DELETE FROM scores WHERE name = ANY($1) OR ($2::text IS NOT NULL AND player LIKE $2)", [names, prefix]);
-      return send(res, 200, { removed: r.rowCount, raceRemoved: await raceRemove(names, prefix), kitchenRemoved: await kitchenRemove(names, prefix), brawlRemoved: await brawlRemove(names, prefix), obbyRemoved: await obbyRemove(names, prefix), snackRemoved: await snackRemove(names, prefix) });
+      return send(res, 200, { removed: r.rowCount, raceRemoved: await raceRemove(names, prefix), kitchenRemoved: await kitchenRemove(names, prefix), brawlRemoved: await brawlRemove(names, prefix), obbyRemoved: await obbyRemove(names, prefix), snackRemoved: await snackRemove(names, prefix), jumpshopRemoved: await jumpshopRemove(names, prefix) });
     }
 
     send(res, 404, { error: "not found" });
