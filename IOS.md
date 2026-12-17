@@ -52,13 +52,15 @@ Haptics and Share work; nothing sits under the notch or the home bar; "Allow tra
 
 ## 5. App Store Connect before review
 
+The listing text, review notes, age rating and App Privacy answers are in `store/app-store.md`.
+
 | Section | Answer |
 |---|---|
 | Privacy Policy URL | `https://play.mellovibes.io/privacy` |
 | App Privacy → Data collection | **Yes**, from the privacy manifests of the AdMob SDK and Google's consent form. Linked to the user, for third-party advertising, developer's advertising and analytics: **Identifiers → Device ID** (also used for tracking), **Location → Coarse location**, **Usage data → Advertising data, Product interaction**. Not linked: **Diagnostics → Crash data** (analytics), **Performance data, Other diagnostic data** (advertising and analytics). Google's consent form also uses Coarse location, Product interaction and Performance data for **App functionality**, so tick that purpose on those three |
-| Age rating | 9+ is typical (cartoon/fantasy, no violence); declare in-app purchases |
+| Age rating | 4+ (every content question None; declare in-app purchases and advertising). Answers in `store/app-store.md` |
 | Category | Games → Arcade |
-| Screenshots | 6.9" iPhone (1320×2868) and the medium iPhone slot (1206×2622), framed with `tools/store_shots.swift` as in `orbitdepot`. No iPad screenshots: 1.0 is iPhone only |
+| Screenshots | 6.9" iPhone (1320×2868) and the medium iPhone slot (1206×2622): `store/app-store/iphone-6.9/` and `iphone-6.3/`, framed with `tools/store_shots.swift`. No iPad screenshots: 1.0 is iPhone only |
 | Export compliance | Answered in the build (`ITSAppUsesNonExemptEncryption = NO`) |
 
 Then **Add for Review** with the build, the `orbyt.remove_ads` in-app purchase attached to the version, and submit. After approval, link the app in AdMob (**Apps → app → Add store**) so full ad serving starts.
