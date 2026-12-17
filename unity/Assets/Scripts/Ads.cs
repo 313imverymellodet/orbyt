@@ -28,6 +28,7 @@ public static class Ads
     public const string IosAppId = "ca-app-pub-3940256099942544~1458002511";
     public const string IosRewardedId = "ca-app-pub-3940256099942544/1712485313";
     public const string RemoveAdsProduct = "remove_ads";   // Play Console and App Store Connect: non-consumable
+    public const string IosRemoveAdsProduct = "orbyt.remove_ads";   // App Store Connect product ID: unique across the whole developer account
     // RevenueCat public SDK keys (app.revenuecat.com → project → API keys: "appl_..." / "goog_..."). Only games built
     // with MV_REVENUECAT read them; an empty key keeps that platform on Unity IAP.
     public const string RevenueCatAppleKey = "";
@@ -80,6 +81,13 @@ public static class Ads
     {
         public void OnTracking(string status) { StartAds(); Destroy(gameObject); }
     }
+#endif
+
+    // The store's product ID for Remove Ads: Apple needs one that no other app on the account uses, Google Play doesn't.
+#if UNITY_IOS
+    static string StoreProductId => IosRemoveAdsProduct;
+#else
+    static string StoreProductId => RemoveAdsProduct;
 #endif
 
     // Call once at startup, after Mobile.Init().
@@ -149,7 +157,7 @@ public static class Ads
 #if MV_RC
         if (rc != null) { BuyWithRevenueCat(); return; }
 #endif
-        var p = store?.GetProductById(RemoveAdsProduct);
+        var p = store?.GetProductById(StoreProductId);
         if (p == null) { StoreNotReady(); return; }
         buying = true; buyTapAt = Time.unscaledTime;
         store.PurchaseProduct(p);
@@ -251,7 +259,7 @@ public static class Ads
             store = UnityIAPServices.StoreController();
             store.OnProductsFetched += products =>
             {
-                var p = products.FirstOrDefault(x => x.definition.id == RemoveAdsProduct);
+                var p = products.FirstOrDefault(x => x.definition.id == StoreProductId);
                 CanBuyRemoveAds = p != null && p.availableToPurchase;
                 RemoveAdsPrice = p?.metadata.localizedPriceString ?? "";
                 store.FetchPurchases();   // restores the pass after a reinstall or on a new phone
@@ -302,7 +310,7 @@ public static class Ads
     }
 
     static void FetchStoreProducts() =>
-        store.FetchProducts(new List<ProductDefinition> { new ProductDefinition(RemoveAdsProduct, ProductType.NonConsumable) });
+        store.FetchProducts(new List<ProductDefinition> { new ProductDefinition(StoreProductId, ProductType.NonConsumable) });
 
     static async void RetryProducts()
     {
@@ -310,7 +318,7 @@ public static class Ads
         if (!AdFree && !CanBuyRemoveAds) FetchStoreProducts();
     }
 
-    static bool Owns(Order o) => o.CartOrdered.Items().Any(i => i.Product.definition.id == RemoveAdsProduct);
+    static bool Owns(Order o) => o.CartOrdered.Items().Any(i => i.Product.definition.id == StoreProductId);
 
     static void Grant()
     {
@@ -360,10 +368,10 @@ public static class Ads
             // NO ADS stays hidden until the product arrives, so a launch without network keeps asking: 5s, 10s ... 2 min
             for (float wait = 5; !CanBuyRemoveAds && !AdFree; wait = Mathf.Min(wait * 2, 120))
             {
-                rc.GetProducts(new[] { RemoveAdsProduct }, (products, error) =>
+                rc.GetProducts(new[] { StoreProductId }, (products, error) =>
                 {
                     if (error != null) { Debug.LogWarning("RevenueCat products unavailable: " + error.Message); return; }
-                    var p = products?.FirstOrDefault(x => x.Identifier == RemoveAdsProduct);
+                    var p = products?.FirstOrDefault(x => x.Identifier == StoreProductId);
                     CanBuyRemoveAds = p != null;
                     RemoveAdsPrice = p?.PriceString ?? "";
                     Changed?.Invoke();
@@ -388,7 +396,7 @@ public static class Ads
     {
         if (!rcReady) { StoreNotReady(); return; }
         buying = true; buyTapAt = Time.unscaledTime;
-        rc.PurchaseProduct(RemoveAdsProduct, result =>
+        rc.PurchaseProduct(StoreProductId, result =>
         {
             if (result.Error != null)
             {
@@ -427,7 +435,7 @@ public static class Ads
     {
         if (info == null) return;
         bool owns = info.Entitlements?.Active != null && info.Entitlements.Active.ContainsKey(RemoveAdsEntitlement)
-                    || info.AllPurchasedProductIdentifiers != null && info.AllPurchasedProductIdentifiers.Contains(RemoveAdsProduct);
+                    || info.AllPurchasedProductIdentifiers != null && info.AllPurchasedProductIdentifiers.Contains(StoreProductId);
         if (owns) Grant();
     }
 
