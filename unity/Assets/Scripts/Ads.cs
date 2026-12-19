@@ -96,25 +96,25 @@ public static class Ads
 #if MV_NATIVE_ADS
         if (started) return;
         started = true;
-        MobileAds.RaiseAdEventsOnUnityMainThread = true;
+        main = System.Threading.SynchronizationContext.Current;
 #if MV_RC
         if (!string.IsNullOrEmpty(RevenueCatKey)) InitRevenueCat(); else
 #endif
         InitStore();
 
         // Consent first: ads may only be requested once Google's UMP says so (it shows the form only where required).
-        if (ConsentInformation.CanRequestAds()) AfterConsent();   // consent from an earlier session
-        ConsentInformation.Update(new ConsentRequestParameters(), updateError =>
+        ConsentInformation.Update(new ConsentRequestParameters(), updateError => OnMain(() =>
         {
             if (updateError != null) Debug.LogWarning("Consent update failed: " + updateError.Message);
-            ConsentForm.LoadAndShowConsentFormIfRequired(formError =>
+            ConsentForm.LoadAndShowConsentFormIfRequired(formError => OnMain(() =>
             {
                 if (formError != null) Debug.LogWarning("Consent form failed: " + formError.Message);
                 PrivacyOptionsRequired = ConsentInformation.PrivacyOptionsRequirementStatus == PrivacyOptionsRequirementStatus.Required;
                 if (ConsentInformation.CanRequestAds()) AfterConsent();
                 Changed?.Invoke();
-            });
-        });
+            }));
+        }));
+        if (ConsentInformation.CanRequestAds()) AfterConsent();   // consent from an earlier session (always false before Update is called)
 #endif
     }
 
@@ -194,19 +194,27 @@ public static class Ads
     public static void ShowPrivacyOptions()
     {
 #if MV_NATIVE_ADS
-        ConsentForm.ShowPrivacyOptionsForm(e =>
+        ConsentForm.ShowPrivacyOptionsForm(e => OnMain(() =>
         {
             if (e != null) Debug.LogWarning("Privacy options failed: " + e.Message);
             if (ConsentInformation.CanRequestAds()) StartAds();
-        });
+        }));
 #endif
     }
 
 #if MV_NATIVE_ADS
+    // Consent answers come before MobileAds.Initialize, and the plugin's own RaiseAdEventsOnUnityMainThread queue only
+    // runs after it: with that flag on, the answer never arrives and no ad ever loads. So hop to Unity's thread ourselves.
+    static System.Threading.SynchronizationContext main;
+    static void OnMain(Action a) => main.Post(_ => a(), null);
+
     // iOS: Apple's tracking prompt comes after Google's consent form, then ads start either way
     // (a "no" just means non-personalized ads).
+    static bool consented;
     static void AfterConsent()
     {
+        if (consented) return;
+        consented = true;
 #if UNITY_IOS && !UNITY_EDITOR
         if (MV_TrackingStatus() == 0)
         {
@@ -224,6 +232,7 @@ public static class Ads
     {
         if (adsStarted) return;
         adsStarted = true;
+        MobileAds.RaiseAdEventsOnUnityMainThread = true;   // only from here on, see OnMain
         MobileAds.Initialize(_ => Load());
     }
 
