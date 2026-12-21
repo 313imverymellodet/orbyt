@@ -124,7 +124,7 @@ public static class Ads
     {
         if (AdFree) { done?.Invoke(true); return; }
 #if MV_NATIVE_ADS
-        if (rewarded == null || !rewarded.CanShowAd()) { done?.Invoke(false); Load(); return; }
+        if (rewarded == null || !rewarded.CanShowAd()) { Mobile.Event("video_unavailable"); done?.Invoke(false); Load(); return; }
         var ad = rewarded;
         rewarded = null;
         Available = false;
@@ -154,6 +154,7 @@ public static class Ads
     {
 #if MV_NATIVE_ADS
         if (AdFree || buying && Time.unscaledTime - buyTapAt < StoreAnswerSecs) return;   // a second tap while Apple's sheet is on its way would report a false failure
+        Mobile.Event("noads_tap");
 #if MV_RC
         if (rc != null) { BuyWithRevenueCat(); return; }
 #endif
@@ -331,7 +332,7 @@ public static class Ads
 
     static void Grant()
     {
-        if (buying) { buying = false; Mobile.Alert("Ads removed", "Thank you! Every bonus is now yours without a video."); }
+        if (buying) { buying = false; Mobile.Event("noads_purchased"); Mobile.Alert("Ads removed", "Thank you! Every bonus is now yours without a video."); }
         if (AdFree) return;
         PlayerPrefs.SetInt("ad_free", 1);
         PlayerPrefs.Save();

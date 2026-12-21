@@ -157,9 +157,33 @@ public static class IosBuild
         var fw = proj.GetUnityFrameworkTargetGuid();
         proj.AddFrameworkToProject(fw, "AppTrackingTransparency.framework", true);   // weak: MelloNative.mm's tracking prompt
         proj.AddFrameworkToProject(fw, "UserNotifications.framework", false);   // MelloNative.mm's reminder notifications
+
+        // Firebase Analytics: the game's GoogleService-Info.plist is kept outside the repo (see FirebaseConfig). Without it
+        // the app still builds and runs, with analytics off.
+        var firebase = FirebaseConfig("GoogleService-Info.plist");
+        if (firebase != null)
+        {
+            File.Copy(firebase, Path.Combine(path, "GoogleService-Info.plist"), true);
+            proj.AddFileToBuild(proj.GetUnityMainTargetGuid(), proj.AddFile("GoogleService-Info.plist", "GoogleService-Info.plist"));
+            plist.ReadFromFile(plistPath);
+            plist.root.SetBoolean("GOOGLE_ANALYTICS_DEFAULT_ALLOW_AD_PERSONALIZATION_SIGNALS", false);   // analytics only, never ad targeting
+            plist.WriteToFile(plistPath);
+            Debug.Log("IosBuild: Firebase Analytics config added from " + firebase);
+        }
+        else Debug.Log("IosBuild: no Firebase config for " + FileName + ", analytics off");
         proj.WriteToFile(projPath);
     }
 #endif
+
+    // Firebase config files live in MV_FIREBASE_DIR (default ~/keys/firebase), one folder per game: <dir>/<FileName>/<file>.
+    // They hold the Firebase API key, so they stay out of git like the signing keys.
+    static string FirebaseConfig(string file)
+    {
+        var dir = Environment.GetEnvironmentVariable("MV_FIREBASE_DIR");
+        if (string.IsNullOrEmpty(dir)) dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "keys", "firebase");
+        var f = Path.Combine(dir, FileName, file);
+        return File.Exists(f) ? f : null;
+    }
 
     static void Fail(string msg)
     {

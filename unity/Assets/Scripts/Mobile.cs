@@ -18,6 +18,8 @@ public static class Mobile
     [System.Runtime.InteropServices.DllImport("__Internal")] static extern void MV_NotifyRequest();
     [System.Runtime.InteropServices.DllImport("__Internal")] static extern void MV_NotifySchedule(string id, string title, string body, int seconds);
     [System.Runtime.InteropServices.DllImport("__Internal")] static extern void MV_NotifyCancelAll();
+    [System.Runtime.InteropServices.DllImport("__Internal")] static extern void MV_AnalyticsInit();
+    [System.Runtime.InteropServices.DllImport("__Internal")] static extern void MV_Event(string name, int amount);
 #endif
 
     // Run at the display's real refresh rate. Android and iOS default to 30 fps when targetFrameRate is -1.
@@ -33,8 +35,56 @@ public static class Mobile
         var keeper = new GameObject("AudioSession");
         Object.DontDestroyOnLoad(keeper);
         keeper.AddComponent<AudioSessionKeeper>();
+        MV_AnalyticsInit();
 #endif
     }
+
+    // Analytics: Firebase Analytics in games that ship a Firebase config (see the game's README); nothing otherwise.
+    // Firebase adds first_open, sessions, retention, purchases and AdMob ad revenue by itself; these are the game's own moments.
+    public static void Event(string name, int amount = 0)
+    {
+        if (!Native || string.IsNullOrEmpty(name)) return;
+        name = CleanEventName(name);
+#if UNITY_IOS && !UNITY_EDITOR
+        MV_Event(name, amount);
+#elif UNITY_ANDROID && !UNITY_EDITOR
+        AndroidEvent(name, amount);
+#endif
+    }
+
+    // Firebase names: a letter first, then letters, digits and _, 40 characters at most.
+    static string CleanEventName(string name)
+    {
+        var sb = new System.Text.StringBuilder(name.Length);
+        foreach (char c in name) sb.Append(c < 128 && (char.IsLetterOrDigit(c) || c == '_') ? c : '_');
+        if (sb.Length == 0 || !char.IsLetter(sb[0])) sb.Insert(0, 'e');
+        return sb.Length > 40 ? sb.ToString(0, 40) : sb.ToString();
+    }
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+    static AndroidJavaObject analytics;
+    static bool analyticsTried;
+
+    static void AndroidEvent(string name, int amount)
+    {
+        try
+        {
+            if (!analyticsTried)
+            {
+                analyticsTried = true;   // a game without Firebase throws here once, then stays quiet
+                using var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+                using var activity = player.GetStatic<AndroidJavaObject>("currentActivity");
+                using var fa = new AndroidJavaClass("com.google.firebase.analytics.FirebaseAnalytics");
+                analytics = fa.CallStatic<AndroidJavaObject>("getInstance", activity);
+            }
+            if (analytics == null) return;
+            using var bundle = new AndroidJavaObject("android.os.Bundle");
+            if (amount != 0) bundle.Call("putLong", "amount", (long)amount);
+            analytics.Call("logEvent", name, bundle);
+        }
+        catch (System.Exception) { analytics = null; }
+    }
+#endif
 
     // Sound plays with the iPhone's Silent switch on. Ads, calls and Siri can reset the audio session,
     // so AudioSessionKeeper applies it again whenever the app gets focus back.

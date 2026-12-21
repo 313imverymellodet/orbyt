@@ -1,9 +1,16 @@
-// Native iOS helpers for Mobile.cs and Ads.cs: haptics, the share sheet, alerts and the App Tracking Transparency prompt.
+// Native iOS helpers for Mobile.cs and Ads.cs: haptics, the share sheet, alerts, the App Tracking Transparency prompt
+// and analytics events.
 // Same file in every Mello Vibes game.
 #import <UIKit/UIKit.h>
 #import <AVFoundation/AVFoundation.h>
 #import <AppTrackingTransparency/AppTrackingTransparency.h>
 #import <UserNotifications/UserNotifications.h>
+// Firebase Analytics is only in games that list its pod (Assets/Editor/FirebaseDependencies.xml); the others skip it.
+#if __has_include(<FirebaseCore/FirebaseCore.h>) && __has_include(<FirebaseAnalytics/FirebaseAnalytics.h>)
+#import <FirebaseCore/FirebaseCore.h>
+#import <FirebaseAnalytics/FirebaseAnalytics.h>
+#define MV_FIREBASE 1
+#endif
 
 extern "C" {
 
@@ -126,6 +133,33 @@ void MV_RequestTracking(const char* receiver)
         });
     }
     else UnitySendMessage(r.UTF8String, "OnTracking", "3");
+}
+
+// Analytics: Firebase starts only when the app ships GoogleService-Info.plist (FIRApp would crash without it).
+static bool MV_AnalyticsReady()
+{
+#if MV_FIREBASE
+    static int state = 0;   // 0 not checked yet, 1 on, -1 off
+    if (state == 0)
+    {
+        state = [[NSBundle mainBundle] pathForResource:@"GoogleService-Info" ofType:@"plist"] ? 1 : -1;
+        if (state == 1 && ![FIRApp defaultApp]) [FIRApp configure];
+    }
+    return state == 1;
+#else
+    return false;
+#endif
+}
+
+void MV_AnalyticsInit() { MV_AnalyticsReady(); }
+
+// One event; amount is left out when it's 0. Names are cleaned up on the C# side.
+void MV_Event(const char* name, int amount)
+{
+#if MV_FIREBASE
+    if (!name || !MV_AnalyticsReady()) return;
+    [FIRAnalytics logEventWithName:[NSString stringWithUTF8String:name] parameters:amount != 0 ? @{ @"amount": @(amount) } : nil];
+#endif
 }
 
 }
