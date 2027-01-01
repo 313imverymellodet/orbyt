@@ -141,14 +141,14 @@ public static class IosBuild
         {
             // Unity's placeholder is an opaque charcoal pixel stretched over the background
             var pixel = new Texture2D(1, 1, TextureFormat.RGBA32, false);
-            pixel.SetPixel(0, 0, new Color32(11, 6, 32, 255));
+            pixel.SetPixel(0, 0, new Color32(32, 38, 46, 255));
             pixel.Apply();
             File.WriteAllBytes(Path.Combine(path, "LaunchScreen-iPhonePortrait.png"), pixel.EncodeToPNG());
         }
         foreach (var board in new[] { "LaunchScreen-iPhone.storyboard", "LaunchScreen-iPad.storyboard" })
         {
             var f = Path.Combine(path, board);
-            if (File.Exists(f)) File.WriteAllText(f, File.ReadAllText(f).Replace("red=\"1\" green=\"1\" blue=\"1\"", "red=\"0.043\" green=\"0.024\" blue=\"0.125\""));
+            if (File.Exists(f)) File.WriteAllText(f, File.ReadAllText(f).Replace("red=\"1\" green=\"1\" blue=\"1\"", "red=\"0.125\" green=\"0.149\" blue=\"0.18\""));
         }
 
         var projPath = PBXProject.GetPBXProjectPath(path);

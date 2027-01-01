@@ -128,7 +128,7 @@ public class Game : MonoBehaviour
 #endif
         Input.multiTouchEnabled = true;
         Mobile.Init();
-        Ads.Init();
+        MelloSplash.Then(Ads.Init);   // after the studio sign: the consent and tracking prompts would cover it
         Ads.Changed += RefreshAds;
         cam = Camera.main;
         cam.orthographic = true;
@@ -541,7 +541,7 @@ public class Game : MonoBehaviour
         dStats.text = echoKilled ? "TOO TOUGH? TURN ECHO MODE OFF ON THE MENU" : perfects == 0 && level == 0 ? "TIP: SWITCH AT THE LAST SECOND FOR PERFECTS"
             : echoEnabled && mode != Mode.Duel ? perfects + " PERFECT   ·   x" + maxCombo + " COMBO   ·   " + echoDodges + " ECHO DODGE" + (echoDodges == 1 ? "" : "S")
             : perfects + " PERFECT   ·   x" + maxCombo + " COMBO   ·   " + level + " FLIP" + (level == 1 ? "" : "S");
-        dGems.text = gemsRun > 0 ? "+" + gemsRun + " SHARDS" : "";
+        dGems.text = gemsRun > 0 ? "+" + gemsRun + (gemsRun == 1 ? " SHARD" : " SHARDS") : "";
         if (mode == Mode.Duel) { dNewBest.gameObject.SetActive(false); dBest.text = ""; ShowDuelResult(); }
         else if (streakGain > 0)
         {
@@ -1045,6 +1045,10 @@ public class Game : MonoBehaviour
         // HUD
         scorePunch = Mathf.MoveTowards(scorePunch, 0, Time.unscaledDeltaTime * 5f);
         scoreText.rectTransform.localScale = Vector3.one * (1f + scorePunch * 0.25f);
+        // the rings sit at the middle of the screen; the HUD's middle is lower under a notch or Dynamic Island
+        float notch = (Screen.height * 0.5f - Screen.safeArea.center.y) / canvas.scaleFactor;
+        scoreText.rectTransform.anchoredPosition = new Vector2(0, 4 + notch);
+        comboText.rectTransform.anchoredPosition = new Vector2(0, -78 + notch);
         if (tutText.gameObject.activeSelf) tutText.color = Gfx.A(Color.white, 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 6f));
 
         if (flash.color.a > 0) flash.color = Gfx.A(flash.color, Mathf.MoveTowards(flash.color.a, 0, Time.unscaledDeltaTime * 2.5f));
